@@ -1,0 +1,9 @@
+# The local Kiri Cloud on the dev Mac: the Rust edge (which forwards /v1/deck/agent/* to the Go API, as in
+# production), by its own name, trusting the dev CA (--set-file caPEM=). OrbStack pods can't reach other LAN
+# machines (macOS Local Network privacy), so the name is pinned to the test Mac's host address (0.250.250.254 in
+# OrbStack), where kiri-agent-spike-relay passes TCP through to the edge at 192.168.2.89:8473.
+apiURL: https://edge.runkiri.localhost:18473
+hostAliases:
+  - ip: 0.250.250.254
+    hostnames: [edge.runkiri.localhost]
+reportInterval: 60s

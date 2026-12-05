@@ -1,0 +1,18 @@
+# One-time join code (kdj_...) from Kiri Deck. Only needed for the first start: the agent trades it for an agent
+# token and keeps that in the Secret named by tokenSecret. Pass it with --set-file or --set, never commit it.
+joinCode: ""
+# Kiri Cloud API address (https only).
+apiURL: https://api.runkiri.com
+# Extra CA certificate (PEM) to trust, for a dev or private Kiri Cloud. System roots are always kept.
+caPEM: ""
+# Pin a host name to an address (for dev setups without DNS), e.g. [{ip: 10.0.0.5, hostnames: [kiri.internal.example]}]
+hostAliases: []
+tokenSecret: kiri-agent-token
+reportInterval: 60s
+image:
+  repository: kiri-agent
+  tag: "" # defaults to the chart's appVersion
+  pullPolicy: Never
+resources:
+  requests: {cpu: 10m, memory: 24Mi}
+  limits: {memory: 64Mi}

@@ -1,0 +1,52 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "kiri-agent.labels" . | nindent 4 }}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: kiri-agent, app.kubernetes.io/instance: {{ .Release.Name }}}
+  template:
+    metadata:
+      labels: {{- include "kiri-agent.labels" . | nindent 8 }}
+    spec:
+      serviceAccountName: {{ .Release.Name }}
+      {{- with .Values.hostAliases }}
+      hostAliases: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: agent
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          env:
+            - {name: KIRI_API_URL, value: {{ .Values.apiURL | quote }}}
+            - {name: KIRI_TOKEN_SECRET, value: {{ .Values.tokenSecret | quote }}}
+            - {name: KIRI_REPORT_INTERVAL, value: {{ .Values.reportInterval | quote }}}
+            {{- if .Values.joinCode }}
+            - name: KIRI_JOIN_CODE
+              valueFrom: {secretKeyRef: {name: {{ .Release.Name }}-join, key: code}}
+            {{- end }}
+            {{- if .Values.caPEM }}
+            - {name: KIRI_CA_FILE, value: /etc/kiri/ca/ca.pem}
+            {{- end }}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: [ALL]}
+          resources: {{- toYaml .Values.resources | nindent 12 }}
+          {{- if .Values.caPEM }}
+          volumeMounts:
+            - {name: ca, mountPath: /etc/kiri/ca, readOnly: true}
+          {{- end }}
+      {{- if .Values.caPEM }}
+      volumes:
+        - name: ca
+          configMap: {name: {{ .Release.Name }}-ca}
+      {{- end }}

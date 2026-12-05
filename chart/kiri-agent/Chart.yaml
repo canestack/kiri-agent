@@ -1,0 +1,6 @@
+apiVersion: v2
+name: kiri-agent
+description: The Kiri agent for Kiri Deck. Reports the cluster to Kiri Cloud; reads desired state and commands.
+type: application
+version: 0.1.0
+appVersion: "0.1.0"

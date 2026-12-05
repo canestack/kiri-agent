@@ -1,0 +1,76 @@
+# Sample RBAC so "Access outside Kiri" has something to show.
+apiVersion: v1
+kind: Namespace
+metadata: {name: ci}
+---
+apiVersion: v1
+kind: Namespace
+metadata: {name: shop}
+---
+# A person given edit with a certificate, outside Kiri.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: chidi-edit}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: chidi}]
+---
+# A group with view in one namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: dev-view, namespace: shop}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: Group, name: dev}]
+---
+# A pipeline key: cluster-admin, no pod uses it, and a long-lived token Secret.
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: deploy-bot, namespace: ci}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: {name: deploy-bot}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-admin}
+subjects: [{kind: ServiceAccount, name: deploy-bot, namespace: ci}]
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: deploy-bot-token
+  namespace: ci
+  annotations: {kubernetes.io/service-account.name: deploy-bot}
+type: kubernetes.io/service-account-token
+---
+# A workload account that pods run as: "runs inside".
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: web, namespace: shop}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: web-view, namespace: shop}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+subjects: [{kind: ServiceAccount, name: web}]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: {name: web, namespace: shop}
+spec:
+  replicas: 2
+  selector: {matchLabels: {app: web}}
+  template:
+    metadata: {labels: {app: web}}
+    spec:
+      serviceAccountName: web
+      containers:
+        - name: web
+          image: rancher/mirrored-pause:3.6
+          resources: {requests: {cpu: 5m, memory: 8Mi}}
+---
+# Access given in Kiri (carries the agent's label): must be left out of outside-access.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: kiri-ada-view
+  labels: {kiri.dev/managed: "true"}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: view}
+subjects: [{apiGroup: rbac.authorization.k8s.io, kind: User, name: ada}]

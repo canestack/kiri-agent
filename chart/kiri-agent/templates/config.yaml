@@ -1,0 +1,22 @@
+{{- if .Values.joinCode }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ .Release.Name }}-join
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "kiri-agent.labels" . | nindent 4 }}
+type: Opaque
+stringData:
+  code: {{ .Values.joinCode | quote }}
+{{- end }}
+{{- if .Values.caPEM }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-ca
+  namespace: {{ .Release.Namespace }}
+  labels: {{- include "kiri-agent.labels" . | nindent 4 }}
+data:
+  ca.pem: {{ .Values.caPEM | quote }}
+{{- end }}
