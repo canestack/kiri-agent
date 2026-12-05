@@ -52,3 +52,34 @@ func TestChartLabel(t *testing.T) {
 		t.Fatalf("got %v", m)
 	}
 }
+
+func TestMarkOwn(t *testing.T) {
+	rels := []release{
+		{Name: "kiri-agent", Namespace: "kiri-agent", ManagedBy: "argocd", ManagedByKind: "Application", ManagedByName: "agent", ManagedByNamespace: "argocd"},
+		{Name: "kiri-agent", Namespace: "lookalike", ManagedBy: "helm"}, // same chart and name, someone else's
+		{Name: "cache", Namespace: "kiri-agent", ManagedBy: "kiri"},
+	}
+	markOwn(rels, "kiri-agent", "")
+	if ownMarked(report{Releases: rels}) {
+		t.Fatal("marked a release with no own release name")
+	}
+	markOwn(rels, "kiri-agent", "kiri-agent")
+	if r := rels[0]; r.ManagedBy != "kiri-agent" || r.ManagedByKind != "" || r.ManagedByName != "" || r.ManagedByNamespace != "" || r.plain == nil {
+		t.Errorf("own release %+v", r)
+	}
+	if rels[1].ManagedBy != "helm" || rels[2].ManagedBy != "kiri" {
+		t.Errorf("marked someone else's release: %+v %+v", rels[1], rels[2])
+	}
+	b, _ := json.Marshal(rels[0])
+	if string(b) != `{"name":"kiri-agent","namespace":"kiri-agent","chart":"","version":"","status":"","updated_at":"0001-01-01T00:00:00Z","managed_by":"kiri-agent"}` {
+		t.Errorf("sent %s", b)
+	}
+	r := report{Releases: rels}
+	old := withoutOwnMark(r)
+	if ownMarked(old) || old.Releases[0].ManagedBy != "argocd" || old.Releases[0].ManagedByName != "agent" || old.Releases[0].ManagedByNamespace != "argocd" {
+		t.Errorf("plain stamp not put back: %+v", old.Releases[0])
+	}
+	if !ownMarked(r) {
+		t.Error("withoutOwnMark changed the report it was given")
+	}
+}

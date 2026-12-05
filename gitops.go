@@ -54,6 +54,9 @@ type release struct {
 	ManagedByKind      string    `json:"managed_by_kind,omitempty"`
 	ManagedByName      string    `json:"managed_by_name,omitempty"`
 	ManagedByNamespace string    `json:"managed_by_namespace,omitempty"`
+	// plain is what the tools' stamps say about the agent's own release, sent instead of kiri-agent to an API
+	// that doesn't take kiri-agent yet. Not sent otherwise.
+	plain *stamp
 }
 
 // ── Kubernetes shapes (only what is read) ────────────────────────────
@@ -605,11 +608,58 @@ func readReleases(ctx context.Context, k *kube, apps []argoApp, haveArgo bool) (
 				ManagedBy: "argocd", ManagedByKind: "Application", ManagedByName: a.Metadata.Name, ManagedByNamespace: a.Metadata.Namespace})
 		}
 	}
+	own, err := k.ownRelease(ctx)
+	if err != nil {
+		warn = append(warn, "the agent's own release is not marked: "+err.Error())
+	}
+	markOwn(out, k.namespace, own)
 	sort.Slice(out, func(i, j int) bool { return out[i].Namespace+"/"+out[i].Name < out[j].Namespace+"/"+out[j].Name })
 	if len(out) > maxList {
 		out = out[:maxList]
 	}
 	return out, warn
+}
+
+// markOwn marks the agent's own release (name own in the agent's namespace ns) as managed_by kiri-agent, so Kiri
+// never offers to upgrade or uninstall the agent from Apps. It replaces any other stamp on that one release, and
+// keeps it in plain for an API that doesn't take kiri-agent yet. Nothing is marked when own is "".
+func markOwn(rels []release, ns, own string) {
+	if own == "" {
+		return
+	}
+	for i := range rels {
+		r := &rels[i]
+		if r.Namespace != ns || r.Name != own {
+			continue
+		}
+		r.plain = &stamp{by: r.ManagedBy, kind: r.ManagedByKind, name: r.ManagedByName, ns: r.ManagedByNamespace}
+		r.ManagedBy, r.ManagedByKind, r.ManagedByName, r.ManagedByNamespace = "kiri-agent", "", "", ""
+		return // Helm release names are unique in a namespace
+	}
+}
+
+// withoutOwnMark sends the agent's own release with its plain stamp, for an API that refuses kiri-agent.
+func withoutOwnMark(r report) report {
+	rels := make([]release, len(r.Releases))
+	for i, x := range r.Releases {
+		if x.plain != nil {
+			x.ManagedBy, x.ManagedByKind, x.ManagedByName, x.ManagedByNamespace = x.plain.by, x.plain.kind, x.plain.name, x.plain.ns
+			x.plain = nil
+		}
+		rels[i] = x
+	}
+	r.Releases = rels
+	return r
+}
+
+// ownMarked says whether a report marks the agent's own release.
+func ownMarked(r report) bool {
+	for _, x := range r.Releases {
+		if x.ManagedBy == "kiri-agent" {
+			return true
+		}
+	}
+	return false
 }
 
 // chartLabel is the object's helm.sh/chart label, or the older chart label on charts from before Helm's

@@ -23,6 +23,31 @@ type kube struct {
 	base      string
 	namespace string
 	hc        *http.Client
+	// The agent's own Helm release name, from its own pod (see ownRelease); ownRead once the pod has been read.
+	own     string
+	ownRead bool
+}
+
+// ownRelease names the agent's own Helm release: the chart sets the app.kubernetes.io/instance label on the agent's
+// pod to the release name, and the release lives in the agent's namespace. The pod (the hostname is its name) is
+// read once and the answer kept. "" when the pod carries no such label (installed without the chart): then no
+// release is marked as the agent's. Never guessed from a chart name, since any chart can be called kiri-agent.
+func (k *kube) ownRelease(ctx context.Context) (string, error) {
+	if k.ownRead {
+		return k.own, nil
+	}
+	pod, err := os.Hostname()
+	if err != nil || pod == "" {
+		return "", fmt.Errorf("own pod name: %v", err)
+	}
+	var p struct {
+		Metadata objectMeta `json:"metadata"`
+	}
+	if err := k.do(ctx, http.MethodGet, "/api/v1/namespaces/"+k.namespace+"/pods/"+pod, "application/json;as=PartialObjectMetadata;g=meta.k8s.io;v=v1", nil, &p); err != nil {
+		return "", fmt.Errorf("own pod %s: %w", pod, err)
+	}
+	k.own, k.ownRead = p.Metadata.Labels["app.kubernetes.io/instance"], true
+	return k.own, nil
 }
 
 func newKube() (*kube, error) {

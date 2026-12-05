@@ -186,7 +186,24 @@ func tick(ctx context.Context, log *slog.Logger, k *kube, api *apiClient) int {
 	if api.legacy && time.Since(api.legacySince) < 15*time.Minute {
 		r = legacyReport(r)
 	}
+	// An API from before managed_by kiri-agent refuses the mark on the agent's own release. Send that release with
+	// its plain stamp then, and try the mark again every 15 minutes.
+	if api.noOwnMark && time.Since(api.noOwnMarkSince) < 15*time.Minute {
+		r = withoutOwnMark(r)
+	}
 	status, err := api.call(ctx, http.MethodPost, "/v1/deck/agent/report", r, &res)
+	if err != nil && status == http.StatusBadRequest && strings.Contains(err.Error(), "managed_by") && ownMarked(r) {
+		if !api.noOwnMark {
+			log.Warn("the API refused managed_by kiri-agent on the agent's own release; sending its plain stamp", "err", err)
+		}
+		api.noOwnMark, api.noOwnMarkSince = true, time.Now()
+		r = withoutOwnMark(r)
+		status, err = api.call(ctx, http.MethodPost, "/v1/deck/agent/report", r, &res)
+	}
+	if err == nil && api.noOwnMark && ownMarked(r) {
+		log.Info("the API now takes managed_by kiri-agent")
+		api.noOwnMark = false
+	}
 	if err != nil && status == http.StatusBadRequest && (strings.Contains(err.Error(), "unknown field") || strings.Contains(err.Error(), "unexpected field")) && r.TeamGitOps != nil {
 		if !api.legacy {
 			log.Warn("the API refused the newer report fields (team_gitops, releases[].managed_by); sending the older report", "err", err)
@@ -251,7 +268,10 @@ type apiClient struct {
 	token       string
 	legacy      bool // the API predates team_gitops and releases[].managed_by
 	legacySince time.Time
-	hc          *http.Client
+	// The API predates managed_by kiri-agent (the mark on the agent's own release).
+	noOwnMark      bool
+	noOwnMarkSince time.Time
+	hc             *http.Client
 }
 
 // legacyReport drops the fields an older API refuses.
