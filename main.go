@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const agentVersion = "0.1.0"
+const agentVersion = "0.1.1"
 
 type config struct {
 	apiURL      string        // KIRI_API_URL, e.g. https://api.runkiri.com
@@ -182,6 +182,7 @@ func tick(ctx context.Context, log *slog.Logger, k *kube, api *apiClient) int {
 	}
 	// An API from before team_gitops and releases[].managed_by refuses them. Send the older report then, and try
 	// the full one again every 15 minutes, so the agent picks the new fields up once the API has them.
+	gitops := gitopsSummary(r.TeamGitOps)
 	if api.legacy && time.Since(api.legacySince) < 15*time.Minute {
 		r = legacyReport(r)
 	}
@@ -193,9 +194,13 @@ func tick(ctx context.Context, log *slog.Logger, k *kube, api *apiClient) int {
 		api.legacy, api.legacySince = true, time.Now()
 		r = legacyReport(r)
 		status, err = api.call(ctx, http.MethodPost, "/v1/deck/agent/report", r, &res)
-	} else if err == nil && api.legacy && r.TeamGitOps != nil {
+	}
+	if err == nil && api.legacy && r.TeamGitOps != nil {
 		log.Info("the API now takes team_gitops and releases[].managed_by")
 		api.legacy = false
+	}
+	if api.legacy {
+		gitops += " (held back: older API)"
 	}
 	if err != nil {
 		if status == http.StatusUnauthorized {
@@ -207,7 +212,7 @@ func tick(ctx context.Context, log *slog.Logger, k *kube, api *apiClient) int {
 	}
 	log.Info("report sent", "kubernetes", r.KubernetesVersion, "nodes", fmt.Sprintf("%d/%d", r.Nodes.Ready, r.Nodes.Total),
 		"pods", r.Pods, "failing_pods", len(r.FailingPods), "namespaces", len(r.Namespaces), "access_subjects", subjects,
-		"releases", len(r.Releases), "gitops", gitopsSummary(r.TeamGitOps),
+		"releases", len(r.Releases), "gitops", gitops,
 		"pending_commands", res.PendingCommands, "took", time.Since(start).Round(time.Millisecond).String())
 
 	var desired json.RawMessage
