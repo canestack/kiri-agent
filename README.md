@@ -23,8 +23,9 @@ tries the full one again every 15 minutes.
 ## Install
 
 ```sh
-helm install kiri-agent chart/kiri-agent -n kiri-agent --create-namespace \
-  --set apiURL=https://<kiri cloud api> \
+helm install kiri-agent oci://registry.runkiri.com/kiri/charts/kiri-agent \
+  --namespace kiri-system --create-namespace \
+  --set apiURL=https://edge.runkiri.com \
   --set joinCode=kdj_...
 ```
 
@@ -34,12 +35,13 @@ exists, the agent uses it and the code can be left out.
 | Value | Default | What it is |
 |---|---|---|
 | `joinCode` | `""` | One-time join code from Kiri Deck. Stored in a Secret, read once. |
-| `apiURL` | `https://api.runkiri.com` | Kiri Cloud API address. Must be `https://`. |
+| `existingJoinSecret` | `""` | Pre-existing Secret name (key `code`) for static `kubectl apply` installs. |
+| `apiURL` | `https://edge.runkiri.com` | Kiri Cloud API address. Must be `https://`. |
 | `caPEM` | `""` | Extra CA certificate (PEM) to trust, for a private or dev Kiri Cloud (`--set-file caPEM=ca.pem`). System roots are always kept; certificate checks are never turned off. |
 | `hostAliases` | `[]` | Pin a host name to an address, for setups without DNS. |
 | `tokenSecret` | `kiri-agent-token` | Secret that holds the agent token. |
 | `reportInterval` | `60s` | Time between reports (at least `10s`). |
-| `image.repository`, `image.tag`, `image.pullPolicy` | `kiri-agent`, the chart's appVersion, `Never` | Agent image. |
+| `image.repository`, `image.tag`, `image.pullPolicy` | `registry.runkiri.com/kiri/kiri-agent`, the chart's appVersion, `IfNotPresent` | Agent image. |
 
 ## What it may read
 

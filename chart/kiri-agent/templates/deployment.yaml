@@ -32,6 +32,9 @@ spec:
             {{- if .Values.joinCode }}
             - name: KIRI_JOIN_CODE
               valueFrom: {secretKeyRef: {name: {{ .Release.Name }}-join, key: code}}
+            {{- else if .Values.existingJoinSecret }}
+            - name: KIRI_JOIN_CODE
+              valueFrom: {secretKeyRef: {name: {{ .Values.existingJoinSecret | quote }}, key: code, optional: true}}
             {{- end }}
             {{- if .Values.caPEM }}
             - {name: KIRI_CA_FILE, value: /etc/kiri/ca/ca.pem}

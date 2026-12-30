@@ -21,7 +21,7 @@ import (
 	"time"
 )
 
-const agentVersion = "0.1.1"
+const agentVersion = "0.4.1"
 
 type config struct {
 	apiURL      string        // KIRI_API_URL, e.g. https://api.runkiri.com
