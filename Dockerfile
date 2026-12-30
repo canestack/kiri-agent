@@ -5,7 +5,7 @@ FROM alpine:3.21 AS certs
 RUN apk add --no-cache ca-certificates
 
 FROM scratch
-ARG TARGETARCH=arm64
+ARG TARGETARCH
 COPY --from=certs /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certificates.crt
 COPY dist/kiri-agent-linux-${TARGETARCH} /kiri-agent
 USER 65532:65532
